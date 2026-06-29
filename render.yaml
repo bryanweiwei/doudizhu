@@ -1,0 +1,12 @@
+# Render Blueprint — lets Render configure the service automatically.
+# (On Render: New + → "Blueprint" → pick this repo. Or create a Web Service manually
+#  with Build Command `npm install` and Start Command `npm start`.)
+services:
+  - type: web
+    name: doudizhu
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    # Render injects PORT automatically; server.js reads process.env.PORT.
