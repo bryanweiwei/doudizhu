@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>斗地主 · Fight the Landlord</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ===== Lobby ===== -->
+  <section id="lobby" class="screen">
+    <h1>斗地主</h1>
+    <p class="subtitle">Fight the Landlord · 3 players</p>
+
+    <label class="field">
+      Your name
+      <input id="nameInput" maxlength="16" placeholder="e.g. Bryan" autocomplete="off" />
+    </label>
+
+    <button id="createBtn" class="primary">Create a room</button>
+
+    <div class="divider"><span>or join one</span></div>
+
+    <label class="field">
+      Room code
+      <input id="codeInput" maxlength="4" placeholder="ABCD" autocomplete="off"
+             style="text-transform:uppercase" />
+    </label>
+    <button id="joinBtn">Join room</button>
+
+    <p id="lobbyError" class="error"></p>
+  </section>
+
+  <!-- ===== Game ===== -->
+  <section id="game" class="screen hidden">
+    <header class="topbar">
+      <div class="roominfo">Room <strong id="roomCode">----</strong>
+        <button id="copyBtn" class="link">copy</button>
+      </div>
+      <div id="phaseLabel" class="phase"></div>
+    </header>
+
+    <!-- Opponents -->
+    <div class="opponents">
+      <div class="opp" id="oppLeft">
+        <div class="oppName">—</div>
+        <div class="badge landlordBadge hidden">👑 Landlord</div>
+        <div class="cardback"><span class="count">0</span> cards</div>
+      </div>
+      <div class="opp" id="oppRight">
+        <div class="oppName">—</div>
+        <div class="badge landlordBadge hidden">👑 Landlord</div>
+        <div class="cardback"><span class="count">0</span> cards</div>
+      </div>
+    </div>
+
+    <!-- Table: bottom cards + last play -->
+    <div class="table">
+      <div id="bottomCards" class="bottomCards"></div>
+      <div id="lastPlay" class="lastPlay"><span class="muted">Waiting…</span></div>
+      <div id="turnLabel" class="turnLabel"></div>
+    </div>
+
+    <!-- My area -->
+    <div class="myarea">
+      <div class="myheader">
+        <span id="myName">You</span>
+        <span id="myLandlord" class="badge landlordBadge hidden">👑 Landlord</span>
+      </div>
+      <div id="myHand" class="hand"></div>
+
+      <!-- Bidding controls -->
+      <div id="bidControls" class="controls hidden">
+        <button data-bid="0">Pass</button>
+        <button data-bid="1">Bid 1</button>
+        <button data-bid="2">Bid 2</button>
+        <button data-bid="3">Bid 3</button>
+      </div>
+
+      <!-- Play controls -->
+      <div id="playControls" class="controls hidden">
+        <button id="passBtn">Pass</button>
+        <button id="playBtn" class="primary">Play</button>
+      </div>
+    </div>
+
+    <!-- Activity log -->
+    <ul id="logList" class="log"></ul>
+  </section>
+
+  <!-- ===== Win overlay ===== -->
+  <div id="overlay" class="overlay hidden">
+    <div class="overlayCard">
+      <h2 id="overlayTitle">Game over</h2>
+      <p id="overlaySub"></p>
+      <button id="newGameBtn" class="primary">New game</button>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
