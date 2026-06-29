@@ -48,7 +48,9 @@ button.primary { background: var(--gold); font-weight: 700; }
 .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .roominfo strong { letter-spacing: .15em; font-size: 1.2rem; }
 .link { background: none; box-shadow: none; color: var(--gold); padding: 4px 6px; font-size: .85rem; }
+.topright { display: flex; align-items: center; gap: 6px; }
 .phase { font-size: .9rem; opacity: .9; }
+#muteBtn { font-size: 1.1rem; padding: 2px 4px; }
 
 /* ---- Opponents ---- */
 .opponents { display: flex; justify-content: space-between; gap: 10px; }

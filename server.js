@@ -6,6 +6,7 @@ const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
 const { Game, GameError } = require('./game/game');
+const { findHint } = require('./game/hint');
 
 const app = express();
 const server = http.createServer(app);
@@ -177,6 +178,15 @@ io.on('connection', (socket) => {
     room.game.pass(me.seat);
     log(room, `${me.name} passed.`);
     pushState(room);
+  })());
+
+  // Suggest a legal play for the requesting seat (sent only to that player).
+  socket.on('hint', () => withGame((room, me) => {
+    const g = room.game;
+    if (g.phase !== 'playing' || g.turn !== me.seat) return;
+    const leading = !g.lastPlay || g.lastPlay.seat === me.seat;
+    const cards = findHint(g.hands[me.seat], leading ? null : g.lastPlay.combo);
+    socket.emit('hint', { cardIds: cards ? cards.map((c) => c.id) : [] });
   })());
 
   socket.on('newGame', () => withGame((room) => {

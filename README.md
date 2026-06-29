@@ -33,3 +33,17 @@ Single, pair, triple, triple+single, triple+pair, straight (5+), consecutive pai
 airplane (consecutive triples, optional single/pair wings), four-with-two,
 bomb (four of a kind), rocket (both jokers). Bombs beat non-bombs; rocket beats all.
 Landlord vs. two peasants; first to empty their hand wins (peasants win together).
+
+## Extras
+
+- **Hint** — on your turn, the Hint button suggests a legal play (computed on the
+  server with the same rules engine, so it's always valid). If you don't act within
+  1 minute, a hint is suggested automatically. `game/hint.js`, tested in `test/hint.test.js`.
+- **Sound effects** — synthesized with the Web Audio API (no audio files): card plays,
+  a "your turn" chime, a heavier tone for bombs/rockets, and win/lose jingles. Toggle
+  with the 🔊 button (preference saved in the browser).
+
+## Dev helper
+
+`node scripts/bots.js <ROOMCODE>` connects two bot players to a room so you can test
+the full UI in a single browser tab (bots pass during bidding and play simply).

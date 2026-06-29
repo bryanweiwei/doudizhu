@@ -13,10 +13,56 @@ let roomCode = localStorage.getItem('ddz_room') || null;
 const socket = io();
 const $ = (id) => document.getElementById(id);
 
+// ---- Sound effects (synthesized — no audio files needed) ----
+// Browsers block audio until a user gesture, so the context is created lazily
+// and resumed on the first click anywhere.
+const sfx = (() => {
+  let ctx = null;
+  let muted = localStorage.getItem('ddz_muted') === '1';
+  const ensure = () => {
+    if (!ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) ctx = new AC(); }
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  };
+  // Play a short tone. freq in Hz, dur in seconds, type waveform.
+  const tone = (freq, dur, type = 'sine', gain = 0.18, delay = 0) => {
+    const c = ensure();
+    if (!c || muted) return;
+    const t0 = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = type; osc.frequency.value = freq;
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(c.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  };
+  return {
+    unlock: () => ensure(),
+    isMuted: () => muted,
+    toggle: () => { muted = !muted; localStorage.setItem('ddz_muted', muted ? '1' : '0'); return muted; },
+    play: () => { tone(420, 0.08, 'triangle'); tone(620, 0.09, 'triangle', 0.14, 0.05); }, // card thwack
+    pass: () => tone(300, 0.12, 'sine', 0.12),
+    turn: () => { tone(660, 0.12, 'sine'); tone(880, 0.14, 'sine', 0.16, 0.1); },           // your-turn chime
+    bomb: () => { tone(140, 0.3, 'sawtooth', 0.25); tone(90, 0.4, 'sawtooth', 0.2, 0.05); }, // bomb/rocket
+    win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.2, i * 0.12)),
+    lose: () => [392, 330, 262].forEach((f, i) => tone(f, 0.28, 'sine', 0.18, i * 0.14)),
+  };
+})();
+window.addEventListener('pointerdown', () => sfx.unlock(), { once: false });
+
 // ---- DOM refs ----
 const lobby = $('lobby'), game = $('game'), overlay = $('overlay');
 const selected = new Set(); // selected card ids in my hand
 let lastState = null;
+
+// Transition tracking for sounds + the auto-hint timer.
+let prevPlayKey = null;       // identifies the current play on the table
+let prevMyTurnPlaying = false;
+let prevPhase = null;
+let autoHintTimer = null;
+const AUTO_HINT_MS = 60 * 1000; // suggest a play after 1 minute of inactivity
 
 // ============ Lobby actions ============
 $('createBtn').onclick = () => {
@@ -60,6 +106,16 @@ $('playBtn').onclick = () => {
   socket.emit('play', { cardIds: [...selected] });
 };
 $('passBtn').onclick = () => socket.emit('pass');
+$('hintBtn').onclick = () => socket.emit('hint');
+$('muteBtn').onclick = () => { const m = sfx.toggle(); $('muteBtn').textContent = m ? '🔇' : '🔊'; };
+
+// Server replies with a suggested legal play (only to me). Select those cards.
+socket.on('hint', ({ cardIds }) => {
+  if (!cardIds || cardIds.length === 0) { toast('No play beats that — you can pass.'); return; }
+  selected.clear();
+  cardIds.forEach((id) => selected.add(id));
+  if (lastState) render(lastState);
+});
 $('bidControls').querySelectorAll('button').forEach((b) => {
   b.onclick = () => socket.emit('bid', { value: Number(b.dataset.bid) });
 });
@@ -119,6 +175,8 @@ function render(state) {
     $('myLandlord').classList.add('hidden');
     $('bottomCards').innerHTML = '';
     overlay.classList.add('hidden');
+    clearTimeout(autoHintTimer);
+    prevMyTurnPlaying = false; prevPhase = null; prevPlayKey = null;
     return;
   }
 
@@ -181,6 +239,39 @@ function render(state) {
   } else {
     overlay.classList.add('hidden');
   }
+
+  handleTransitions(g, you);
+}
+
+// Fire sounds on meaningful changes and (re)arm the auto-hint timer.
+function handleTransitions(g, you) {
+  // A play landed on the table?
+  const lp = g.lastPlay;
+  const playKey = lp ? `${lp.seat}:${lp.cards.length}:${lp.cards[0].id}` : null;
+  if (playKey && playKey !== prevPlayKey) {
+    (lp.type === 'bomb' || lp.type === 'rocket') ? sfx.bomb() : sfx.play();
+  }
+  prevPlayKey = playKey;
+
+  // Did it just become my turn to play?
+  const myTurnPlaying = g.phase === 'playing' && g.turn === you;
+  if (myTurnPlaying && !prevMyTurnPlaying) sfx.turn();
+
+  // (Re)arm the 1-minute auto-hint only on entering my turn, so re-renders of
+  // the same turn don't keep resetting it.
+  if (myTurnPlaying && !prevMyTurnPlaying) {
+    clearTimeout(autoHintTimer);
+    autoHintTimer = setTimeout(() => socket.emit('hint'), AUTO_HINT_MS);
+  } else if (!myTurnPlaying) {
+    clearTimeout(autoHintTimer);
+  }
+  prevMyTurnPlaying = myTurnPlaying;
+
+  // Win / lose jingle.
+  if (g.phase === 'finished' && prevPhase !== 'finished') {
+    g.winners.includes(you) ? sfx.win() : sfx.lose();
+  }
+  prevPhase = g.phase;
 }
 
 function renderOpponents(room, you, names, g) {
@@ -227,6 +318,8 @@ function addLog(msg) {
   while (list.children.length > 30) list.removeChild(list.firstChild);
   list.scrollTop = list.scrollHeight;
 }
+
+$('muteBtn').textContent = sfx.isMuted() ? '🔇' : '🔊'; // reflect saved preference
 
 let toastTimer = null;
 function toast(msg) {
