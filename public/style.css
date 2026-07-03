@@ -98,9 +98,19 @@ button.primary { background: var(--gold); font-weight: 700; }
 .hand {
   display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
   padding: 8px; background: rgba(0,0,0,.12); border-radius: 12px; min-height: 76px;
+  border: 2px solid transparent;
 }
 .hand .card { cursor: pointer; transition: transform .08s; }
 .hand .card.selected { transform: translateY(-14px); box-shadow: 0 6px 10px rgba(0,0,0,.4); outline: 2px solid var(--gold); }
+/* "Your turn" glow on my own hand, matching the opponents' active highlight. */
+.hand.myturn { border: 2px solid var(--gold); animation: turnPulse 1.4s ease-in-out infinite; }
+@keyframes turnPulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(245,197,24,.35); }
+  50%      { box-shadow: 0 0 18px rgba(245,197,24,.85); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand.myturn { animation: none; box-shadow: 0 0 12px rgba(245,197,24,.6); }
+}
 
 /* ---- Controls ---- */
 .controls { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }

@@ -168,6 +168,7 @@ function render(state) {
     $('turnLabel').textContent = 'Share the room code so two friends can join.';
     $('lastPlay').innerHTML = '<span class="muted">Game starts when 3 players are in.</span>';
     renderOpponents(room, you, names, null);
+    $('myHand').classList.remove('myturn');
     $('myHand').innerHTML = '';
     $('myName').textContent = (names[you] && names[you].name) || 'You';
     $('bidControls').classList.add('hidden');
@@ -214,6 +215,8 @@ function render(state) {
 
   // Turn label + controls
   const myTurn = g.turn === you;
+  // Pulse my hand while it's my turn to act (bidding or playing, not finished).
+  $('myHand').classList.toggle('myturn', myTurn && g.phase !== 'finished');
   const turnName = names[g.turn] ? names[g.turn].name : '';
   if (g.phase === 'bidding') {
     $('turnLabel').textContent = myTurn ? 'Your turn to bid' : `Waiting for ${turnName} to bid…`;
