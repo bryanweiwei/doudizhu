@@ -42,6 +42,13 @@ Landlord vs. two peasants; first to empty their hand wins (peasants win together
 - **Sound effects** — synthesized with the Web Audio API (no audio files): card plays,
   a "your turn" chime, a heavier tone for bombs/rockets, and win/lose jingles. Toggle
   with the 🔊 button (preference saved in the browser).
+- **Your-turn glow** — while it's your turn to act, your hand gets a pulsing gold
+  border (matching the highlight opponents get). Respects `prefers-reduced-motion`.
+- **Spectators** — anyone who joins a room that already has its 3 players watches
+  instead of being turned away. Spectators see the table, whose turn it is, card
+  counts and the landlord, but **never any player's hand** — the server sends them
+  the hand-free public state (`publicState`) and rejects any action they attempt.
+  Players see a "👁 N" watcher count. Verified by `scripts/spectator-check.js`.
 
 ## Dev helper
 

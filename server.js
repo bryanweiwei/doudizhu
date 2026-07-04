@@ -17,9 +17,13 @@ app.get('/health', (_req, res) => res.send('ok'));
 
 // ---- Rooms -------------------------------------------------------------
 // rooms: code -> {
-//   code, players: [{ playerId, name, socketId, connected, seat }], game: Game|null
+//   code,
+//   players:    [{ playerId, name, socketId, connected, seat }],  // the 3 seated players
+//   spectators: [{ playerId, name, socketId, connected }],        // watchers (no seat, no hand)
+//   game: Game|null
 // }
 const rooms = new Map();
+const MAX_SPECTATORS = 10;
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no easily-confused chars
 function makeCode() {
@@ -33,16 +37,19 @@ function makeCode() {
 function findRoomByPlayer(playerId) {
   for (const room of rooms.values()) {
     if (room.players.some((p) => p.playerId === playerId)) return room;
+    if (room.spectators.some((s) => s.playerId === playerId)) return room;
   }
   return null;
 }
 
-// Send each connected member their own personalized snapshot.
+// Send each connected member their own personalized snapshot. Seated players get
+// their own hand (stateFor); spectators get the hand-free public view (publicState).
 function pushState(room) {
   const roomView = {
     code: room.code,
     started: !!room.game,
     players: room.players.map((p) => ({ seat: p.seat, name: p.name, connected: p.connected })),
+    spectators: room.spectators.filter((s) => s.connected).length,
   };
   for (const p of room.players) {
     if (!p.connected || !p.socketId) continue;
@@ -54,13 +61,25 @@ function pushState(room) {
       game: room.game ? room.game.stateFor(p.seat) : null,
     });
   }
+  for (const s of room.spectators) {
+    if (!s.connected || !s.socketId) continue;
+    const sock = io.sockets.sockets.get(s.socketId);
+    if (!sock) continue;
+    sock.emit('state', {
+      room: roomView,
+      you: null, // no seat → the client renders the spectator view
+      game: room.game ? room.game.publicState() : null,
+    });
+  }
 }
 
 // Broadcast a short human-readable log line to a room (for the activity feed).
 function log(room, message) {
-  for (const p of room.players) {
-    if (p.connected && p.socketId) io.sockets.sockets.get(p.socketId)?.emit('log', message);
-  }
+  const send = (m) => {
+    if (m.connected && m.socketId) io.sockets.sockets.get(m.socketId)?.emit('log', message);
+  };
+  room.players.forEach(send);
+  room.spectators.forEach(send);
 }
 
 function startGameIfReady(room) {
@@ -87,13 +106,25 @@ io.on('connection', (socket) => {
     const room = (code && rooms.get(code)) || findRoomByPlayer(playerId);
     if (!room) return socket.emit('noResume');
     const p = room.players.find((x) => x.playerId === playerId);
-    if (!p) return socket.emit('noResume');
-    p.connected = true;
-    p.socketId = socket.id;
-    myRoomCode = room.code;
-    socket.join(room.code);
-    log(room, `${p.name} reconnected.`);
-    pushState(room);
+    if (p) {
+      p.connected = true;
+      p.socketId = socket.id;
+      myRoomCode = room.code;
+      socket.join(room.code);
+      log(room, `${p.name} reconnected.`);
+      pushState(room);
+      return;
+    }
+    const spec = room.spectators.find((x) => x.playerId === playerId);
+    if (spec) {
+      spec.connected = true;
+      spec.socketId = socket.id;
+      myRoomCode = room.code;
+      socket.join(room.code);
+      pushState(room);
+      return;
+    }
+    return socket.emit('noResume');
   });
 
   socket.on('createRoom', ({ playerId, name }) => {
@@ -102,7 +133,7 @@ io.on('connection', (socket) => {
     if (existing) return fail('You are already in a room. Reload to rejoin.');
     const cleanName = (name || 'Player').toString().slice(0, 16).trim() || 'Player';
     const code = makeCode();
-    const room = { code, players: [], game: null };
+    const room = { code, players: [], spectators: [], game: null };
     room.players.push({ playerId, name: cleanName, socketId: socket.id, connected: true, seat: 0 });
     rooms.set(code, room);
     myRoomCode = code;
@@ -129,17 +160,41 @@ io.on('connection', (socket) => {
       return;
     }
 
-    if (room.players.length >= 3) return fail('That room is full.');
-    if (room.game) return fail('That game has already started.');
+    // Reconnect path: already spectating this room.
+    const spec = room.spectators.find((s) => s.playerId === playerId);
+    if (spec) {
+      spec.connected = true;
+      spec.socketId = socket.id;
+      myRoomCode = code;
+      socket.join(code);
+      socket.emit('joined', { code, seat: null });
+      pushState(room);
+      return;
+    }
+
     const cleanName = (name || 'Player').toString().slice(0, 16).trim() || 'Player';
-    const seat = room.players.length;
-    room.players.push({ playerId, name: cleanName, socketId: socket.id, connected: true, seat });
+
+    // A seat is open only before the game starts and while under three players.
+    if (!room.game && room.players.length < 3) {
+      const seat = room.players.length;
+      room.players.push({ playerId, name: cleanName, socketId: socket.id, connected: true, seat });
+      myRoomCode = code;
+      socket.join(code);
+      socket.emit('joined', { code, seat });
+      log(room, `${cleanName} joined the room.`);
+      pushState(room);
+      startGameIfReady(room);
+      return;
+    }
+
+    // Otherwise the game is full/underway — join as a spectator (watch only, no hands).
+    if (room.spectators.length >= MAX_SPECTATORS) return fail('This room already has the maximum number of spectators.');
+    room.spectators.push({ playerId, name: cleanName, socketId: socket.id, connected: true });
     myRoomCode = code;
     socket.join(code);
-    socket.emit('joined', { code, seat });
-    log(room, `${cleanName} joined the room.`);
+    socket.emit('joined', { code, seat: null });
+    log(room, `${cleanName} is now spectating.`);
     pushState(room);
-    startGameIfReady(room);
   });
 
   // ---- In-game actions ----
@@ -201,7 +256,16 @@ io.on('connection', (socket) => {
     const room = rooms.get(myRoomCode);
     if (!room) return;
     const p = room.players.find((x) => x.playerId === myPlayerId);
-    if (!p) return;
+    if (!p) {
+      // A spectator left — nothing to preserve, so just drop them.
+      const s = room.spectators.find((x) => x.playerId === myPlayerId);
+      if (s) {
+        room.spectators = room.spectators.filter((x) => x.playerId !== myPlayerId);
+        log(room, `${s.name} stopped spectating.`);
+        pushState(room);
+      }
+      return;
+    }
     p.connected = false;
     p.socketId = null;
     log(room, `${p.name} disconnected — waiting for them to return.`);

@@ -162,9 +162,12 @@ function render(state) {
   const names = {};
   room.players.forEach((p) => (names[p.seat] = p));
 
+  // ----- Spectator view (no seat): watch only, all hands hidden -----
+  if (you == null) return renderSpectator(room, g, names);
+
   // ----- No game yet: lobby/waiting view -----
   if (!g) {
-    $('phaseLabel').textContent = `Waiting for players (${room.players.length}/3)`;
+    $('phaseLabel').textContent = withWatchers(`Waiting for players (${room.players.length}/3)`, room);
     $('turnLabel').textContent = 'Share the room code so two friends can join.';
     $('lastPlay').innerHTML = '<span class="muted">Game starts when 3 players are in.</span>';
     renderOpponents(room, you, names, null);
@@ -183,7 +186,7 @@ function render(state) {
 
   // ----- Active game -----
   const phaseText = { bidding: 'Bidding', playing: 'Playing', finished: 'Game over' }[g.phase];
-  $('phaseLabel').textContent = phaseText;
+  $('phaseLabel').textContent = withWatchers(phaseText, room);
 
   renderOpponents(room, you, names, g);
 
@@ -275,6 +278,103 @@ function handleTransitions(g, you) {
     g.winners.includes(you) ? sfx.win() : sfx.lose();
   }
   prevPhase = g.phase;
+}
+
+// Append a "👁 N watching" suffix when the room has spectators.
+function withWatchers(text, room) {
+  const n = room.spectators || 0;
+  return n > 0 ? `${text} · 👁 ${n}` : text;
+}
+
+// Spectator view: the shared table plus all three seats as card-backs. No hands,
+// no controls — watchers only see what everyone can see.
+function renderSpectator(room, g, names) {
+  const phaseText = g
+    ? { bidding: 'Bidding', playing: 'Playing', finished: 'Game over' }[g.phase]
+    : `Waiting for players (${room.players.length}/3)`;
+  $('phaseLabel').textContent = '👁 ' + phaseText;
+
+  renderSpectatorSeats(names, g);
+
+  // Bottom (landlord) cards, revealed after bidding.
+  const bottomDiv = $('bottomCards');
+  bottomDiv.innerHTML = '';
+  if (g && g.bottom) g.bottom.forEach((c) => bottomDiv.appendChild(cardEl(c, { small: true })));
+
+  // Last play on the table.
+  const lp = $('lastPlay');
+  lp.innerHTML = '';
+  if (g && g.lastPlay && g.lastPlay.cards) {
+    g.lastPlay.cards.forEach((c) => lp.appendChild(cardEl(c)));
+  } else {
+    lp.innerHTML = `<span class="muted">${g && g.phase === 'playing' ? 'New trick.' : 'Waiting…'}</span>`;
+  }
+
+  // Whose turn (no "your turn" — a spectator has no seat).
+  const turnName = g && names[g.turn] ? names[g.turn].name : '';
+  $('turnLabel').textContent = !g ? 'Share the room code so the players can join.'
+    : g.phase === 'bidding' ? `${turnName} is bidding…`
+    : g.phase === 'playing' ? `${turnName}'s turn`
+    : '';
+
+  // My area → a spectating note, no hand, no controls.
+  $('myName').textContent = '👁 Spectating';
+  $('myLandlord').classList.add('hidden');
+  const hand = $('myHand');
+  hand.classList.remove('myturn');
+  hand.innerHTML = '<span class="muted spectateNote">You’re watching — players’ hands are hidden.</span>';
+  $('bidControls').classList.add('hidden');
+  $('playControls').classList.add('hidden');
+
+  // Result overlay (read-only — spectators cannot start a new game).
+  if (g && g.phase === 'finished') {
+    const side = g.winner === 'landlord' ? 'Landlord' : 'Peasants';
+    $('overlayTitle').textContent = `${side} win`;
+    $('overlaySub').textContent = 'Waiting for the players to start a new game…';
+    $('newGameBtn').classList.add('hidden');
+    overlay.classList.remove('hidden');
+  } else {
+    $('newGameBtn').classList.remove('hidden');
+    overlay.classList.add('hidden');
+  }
+
+  // Spectators get no sounds or auto-hint; keep the timers/trackers idle.
+  clearTimeout(autoHintTimer);
+  prevMyTurnPlaying = false;
+  prevPlayKey = g && g.lastPlay ? `${g.lastPlay.seat}:${g.lastPlay.cards.length}:${g.lastPlay.cards[0].id}` : null;
+  prevPhase = g ? g.phase : null;
+}
+
+// Rebuild the opponents row with all three seats (used only for spectators).
+function renderSpectatorSeats(names, g) {
+  const row = document.querySelector('.opponents');
+  row.innerHTML = '';
+  for (let seat = 0; seat < 3; seat++) {
+    const p = names[seat];
+    const box = document.createElement('div');
+    box.className = 'opp';
+    if (p && !p.connected) box.classList.add('disconnected');
+    if (g && g.turn === seat && g.phase !== 'finished') box.classList.add('active');
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'oppName';
+    nameEl.textContent = p ? p.name : 'Empty seat';
+    box.appendChild(nameEl);
+
+    if (g && g.landlordSeat === seat) {
+      const badge = document.createElement('div');
+      badge.className = 'badge';
+      badge.textContent = '👑 Landlord';
+      box.appendChild(badge);
+    }
+
+    const cb = document.createElement('div');
+    cb.className = 'cardback';
+    cb.textContent = `${g ? g.counts[seat] : 0} cards`;
+    box.appendChild(cb);
+
+    row.appendChild(box);
+  }
 }
 
 function renderOpponents(room, you, names, g) {

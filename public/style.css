@@ -112,6 +112,8 @@ button.primary { background: var(--gold); font-weight: 700; }
   .hand.myturn { animation: none; box-shadow: 0 0 12px rgba(245,197,24,.6); }
 }
 
+.spectateNote { font-style: italic; padding: 18px 8px; text-align: center; }
+
 /* ---- Controls ---- */
 .controls { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
 .controls button { flex: 1; max-width: 130px; }
