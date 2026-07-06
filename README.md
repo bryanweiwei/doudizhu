@@ -4,6 +4,9 @@ Online multiplayer Dou Dizhu for 3 players on different devices/networks.
 Authoritative Node.js + Socket.IO server (all rules + state server-side, no client cheating),
 plain HTML/CSS/JS client (no build step). Mobile-friendly.
 
+**Play it live:** https://doudizhu-8s9a.onrender.com
+(Render free tier — the first load after a period of inactivity can take ~30s to wake up.)
+
 ## Run locally
 
 ```bash
